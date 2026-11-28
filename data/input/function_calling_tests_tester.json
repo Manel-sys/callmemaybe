@@ -1,5 +1,7 @@
 [
   {
     "prompt": "What is the weather in Lisbon?"
+  },
+  {"prompt": "What is 2.5 + 3?"
   }
 ]
