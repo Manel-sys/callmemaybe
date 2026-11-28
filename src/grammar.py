@@ -15,16 +15,28 @@ class State(Enum):
 
 
 class Grammar:
-    END_CAPABLE: set[State] = {State.NUMBER_LEADING_ZERO,
-                               State.NUMBER_INT_DIGITS,
-                               State.NUMBER_FRAC_DIGITS,
-                               State.STRING_CONTENT,
-                               }
+    NUMBER_STATES: tuple[State, ...] = (State.NUMBER_START,
+                                        State.NUMBER_AFTER_MINUS,
+                                        State.NUMBER_LEADING_ZERO,
+                                        State.NUMBER_INT_DIGITS,
+                                        State.NUMBER_AFTER_DOT,
+                                        State.NUMBER_FRAC_DIGITS,
+                                        )
+
+    NUMBER_END_STATES: set[State] = {State.NUMBER_LEADING_ZERO,
+                                     State.NUMBER_INT_DIGITS,
+                                     State.NUMBER_FRAC_DIGITS,
+                                     }
+
+    NUMBER_ENDS: tuple[str, ...] = (",", "}")
 
     STRING_STATES: tuple[State, ...] = (State.STRING_START,
                                         State.STRING_AFTER_SPACE,
                                         State.STRING_CONTENT,
-                                        State.STRING_AFTER_BACKSLASH)
+                                        State.STRING_AFTER_BACKSLASH
+                                        )
+
+    STRING_END_STATES: set[State] = {State.STRING_CONTENT}
 
     STRING_ENDS: tuple[str, ...] = ('",', '"}')
 
@@ -74,7 +86,6 @@ class Grammar:
             else:
                 return None
 
-        # Before a string: an optional space, then the opening quote.
         if state == State.STRING_START:
             if char == " ":
                 return State.STRING_AFTER_SPACE

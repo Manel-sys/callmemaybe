@@ -38,11 +38,16 @@ class Decoder:
         self.model: Qwen3LLM = model
         self.state_masks: dict[State, npt.NDArray[np.bool_]] = (
             self._build_state_masks())
-        self.terminator_masks: dict[str, npt.NDArray[np.bool_]] = (
-            self._build_terminator_masks())
+        self.number_end_masks: dict[tuple[State, str],
+                                    npt.NDArray[np.bool_]] = (
+            self._build_end_masks(Grammar.NUMBER_STATES,
+                                  Grammar.NUMBER_ENDS,
+                                  Grammar.NUMBER_END_STATES))
         self.string_end_masks: dict[tuple[State, str],
                                     npt.NDArray[np.bool_]] = (
-            self._build_string_end_masks())
+            self._build_end_masks(Grammar.STRING_STATES,
+                                  Grammar.STRING_ENDS,
+                                  Grammar.STRING_END_STATES))
         self.model_calls: int = 0
 
     def _build_state_masks(self) -> dict[State, npt.NDArray[np.bool_]]:
@@ -59,41 +64,33 @@ class Decoder:
 
         return state_masks
 
-    def _build_terminator_masks(self) -> dict[str, npt.NDArray[np.bool_]]:
-        terminator_masks: dict[str, npt.NDArray[np.bool_]] = {}
-
-        for terminator in (",", "}"):
-            token_ids: list[int] = self.model.text_to_ids.get(terminator, [])
-            if not token_ids:
-                raise DecoderError(
-                    f"No token in the vocabulary is exactly {terminator!r}.")
-
-            mask: npt.NDArray[np.bool_] = np.zeros(self.model.logits_size,
-                                                   dtype=bool)
-            mask[token_ids] = True
-            terminator_masks[terminator] = mask
-
-        return terminator_masks
-
-    def _build_string_end_masks(
-            self) -> dict[tuple[State, str], npt.NDArray[np.bool_]]:
+    def _build_end_masks(self, states: tuple[State, ...],
+                         ends: tuple[str, ...], end_states: set[State]
+                         ) -> dict[tuple[State, str], npt.NDArray[np.bool_]]:
         masks: dict[tuple[State, str], npt.NDArray[np.bool_]] = {
             (state, end): np.zeros(self.model.logits_size, dtype=bool)
-            for state in Grammar.STRING_STATES for end in Grammar.STRING_ENDS
+            for state in states for end in ends
         }
 
         for token_id, token_text in self.model.decoded_vocab.items():
-            for end in Grammar.STRING_ENDS:
+            for end in ends:
                 if not token_text.endswith(end):
                     continue
                 content: str = token_text[:-len(end)]
-                for state in Grammar.STRING_STATES:
-                    if (Grammar.transition_token(state, content)
-                            == State.STRING_CONTENT):
+                for state in states:
+                    if Grammar.transition_token(state, content) in end_states:
                         masks[(state, end)][token_id] = True
 
         for mask in masks.values():
             mask &= self.model.allow_mask
+
+        for end in ends:
+            if not any(masks[(state, end)].any() for state in states):
+                raise DecoderError(
+                    "No token in the vocabulary can end a value with "
+                    f"'{end}'."
+                )
+
         return masks
 
     @staticmethod
@@ -285,35 +282,34 @@ class Decoder:
 
         for step in range(self.MAX_NUMBER_TOKENS):
             steps_left: int = self.MAX_NUMBER_TOKENS - step
-            can_end: bool = state in Grammar.END_CAPABLE
+            end_mask: npt.NDArray[np.bool_] = (
+                self.number_end_masks[(state, terminator)])
 
-            if can_end and steps_left <= 2:
-                mask: npt.NDArray[np.bool_] = self.terminator_masks[terminator]
-            elif can_end:
-                mask = (self.state_masks[state]
-                        | self.terminator_masks[terminator])
+            if steps_left <= 2 and end_mask.any():
+                mask: npt.NDArray[np.bool_] = end_mask
             else:
-                mask = self.state_masks[state]
+                mask = self.state_masks[state] | end_mask
 
             allowed: set[int] = set(np.flatnonzero(mask).tolist())
             token_id: int = self._pick(sequence, allowed)
             sequence.append(token_id)
-
             token_text: str = self.model.decoded_vocab[token_id]
-            if token_text == terminator:
+
+            if end_mask[token_id]:
+                generated += token_text[:-len(terminator)]
                 return float(generated)
 
             next_state: State | None = Grammar.transition_token(state,
                                                                 token_text)
             if next_state is None:
-                raise DecoderError(f"Invalid token {token_text!r} after "
-                                   f"number {generated!r}.")
+                raise DecoderError(f"Invalid token '{token_text}' after "
+                                   f"number '{generated}'.")
 
             generated += token_text
             state = next_state
 
         raise DecoderError(
-            f"Number generation did not finish: {generated!r}.")
+            f"Number generation did not finish: '{generated}'.")
 
     def gen_string(self, sequence: list[int], terminator: str) -> str:
         state: State = State.STRING_START
@@ -344,11 +340,11 @@ class Decoder:
             next_state: State | None = Grammar.transition_token(state,
                                                                 token_text)
             if next_state is None:
-                raise DecoderError(f"Invalid token {token_text!r} inside "
-                                   f"string {generated!r}.")
+                raise DecoderError(f"Invalid token '{token_text}' inside "
+                                   f"string '{generated}'.")
 
             generated += token_text
             state = next_state
 
         raise DecoderError(
-            f"String generation did not finish: {generated!r}.")
+            f"String generation did not finish: '{generated}'.")
