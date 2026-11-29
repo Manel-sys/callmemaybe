@@ -7,6 +7,7 @@ class ParamTypes(str, Enum):
     STRING = "string"
     NUMBER = "number"
     BOOLEAN = "boolean"
+    INTEGER = "integer"
 
 
 class ParamDefinition(BaseModel):
@@ -15,12 +16,27 @@ class ParamDefinition(BaseModel):
     description: Optional[str] = None
 
 
+class ReturnDefinition(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    type: str = Field(min_length=1)
+    description: Optional[str] = None
+
+    @field_validator("type")
+    @classmethod
+    def validate_type(cls, type: str) -> str:
+        if not type.strip():
+            raise ValueError("Return type must not be empty in"
+                             " function definitions.")
+
+        return type
+
+
 class FunctionDefinition(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1)
     description: str = Field(min_length=1)
     parameters: dict[str, ParamDefinition]
-    returns: ParamDefinition
+    returns: ReturnDefinition
 
     @field_validator("name")
     @classmethod

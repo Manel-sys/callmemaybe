@@ -1,0 +1,131 @@
+[
+  {
+    "name": "fn_add_numbers",
+    "description": "Add two numbers together and return their sum.",
+    "parameters": {
+      "a": {
+        "type": "number"
+      },
+      "b": {
+        "type": "number"
+      }
+    },
+    "returns": {
+      "type": "number"
+    }
+  },
+  {
+    "name": "fn_greet",
+    "description": "Generate a greeting message for a person by name.",
+    "parameters": {
+      "name": {
+        "type": "string"
+      }
+    },
+    "returns": {
+      "type": "string"
+    }
+  },
+  {
+    "name": "fn_repeat",
+    "description": "Repeat a text a given number of times.",
+    "parameters": {
+      "text": {"type": "string"},
+      "times": {"type": "integer"}
+    },
+    "returns": {"type": "string"}
+  },
+  {
+    "name": "fn_wait",
+    "description": "Wait for a whole number of seconds.",
+    "parameters": {
+      "seconds": {"type": "integer"}
+    },
+    "returns": {"type": "boolean"}
+  },
+  {
+    "name": "fn_move",
+    "description": "Move a number of steps. Negative steps move backwards.",
+    "parameters": {
+      "steps": {"type": "integer"}
+    },
+    "returns": {"type": "integer"}
+  },
+  {
+    "name": "fn_scale",
+    "description": "Multiply a value by a factor.",
+    "parameters": {
+      "value": {"type": "number"},
+      "factor": {"type": "integer"}
+    },
+    "returns": {"type": "number"}
+  },
+  {
+    "name": "fn_reverse_string",
+    "description": "Reverse a string and return the reversed result.",
+    "parameters": {
+      "s": {
+        "type": "string"
+      }
+    },
+    "returns": {
+      "type": "string"
+    }
+  },
+  {
+    "name": "fn_get_square_root",
+    "description": "Calculate the square root of a number.",
+    "parameters": {
+      "a": {
+        "type": "number"
+      }
+    },
+    "returns": {
+      "type": "number"
+    }
+  },
+  {
+    "name": "fn_substitute_string_with_regex",
+    "description": "Replace all occurrences matching a regex pattern in a string.",
+    "parameters": {
+      "source_string": {
+        "type": "string"
+      },
+      "regex": {
+        "type": "string"
+      },
+      "replacement": {
+        "type": "string"
+      }
+    },
+    "returns": {
+      "type": "string"
+    }
+  },
+  {
+    "name": "fn_set_alarm",
+    "description": "Turn the alarm on or off.",
+    "parameters": {
+        "enabled": {"type": "boolean"}
+    },
+    "returns": {"type": "boolean"}
+  },
+  {
+    "name": "fn_set_light",
+    "description": "Switch the light in a room on or off.",
+    "parameters": {
+      "room": {"type": "string"},
+      "on": {"type": "boolean"}
+    },
+    "returns": {"type": "boolean"}
+  },
+  {
+    "name": "fn_set_volume",
+    "description": "Set the speaker volume and whether it is muted.",
+    "parameters": {
+      "level": {"type": "number"},
+      "muted": {"type": "boolean"}
+    },
+    "returns": {"type": "boolean"}
+  }
+]

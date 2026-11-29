@@ -1,0 +1,71 @@
+[
+  {
+    "prompt": "What is the sum of 40 and 2?"
+  },
+  {
+    "prompt": "What is the sum of 265 and 345?"
+  },
+  {
+    "prompt": "Greet shrek"
+  },
+  {
+    "prompt": "Greet john"
+  },
+  {
+    "prompt": "Reverse the string 'hello'"
+  },
+  {
+    "prompt": "Reverse the string 'world'"
+  },
+  {
+    "prompt": "What is the square root of 16?"
+  },
+  {
+    "prompt": "Calculate the square root of 144"
+  },
+  {
+    "prompt": "Replace all numbers in \"Hello 34 I'm 233 years old\" with NUMBERS"
+  },
+  {
+    "prompt": "Replace all vowels in 'Programming is fun' with asterisks"
+  },
+  {
+    "prompt": "Substitute the word 'cat' with 'dog' in 'The cat sat on the mat with another cat'"
+  },
+  {
+    "prompt": "What is 2.5 + 3?"
+  },
+  {
+    "prompt": "Turn the alarm on"
+  },
+  {
+    "prompt": "Disable the alarm"
+  },
+  {
+    "prompt": "Switch on the light in the bedroom"
+  },
+  {
+    "prompt": "Turn off the kitchen light"
+  },
+  {
+    "prompt": "Set the volume to 30 and mute it"
+  },
+  {
+    "prompt": "Set the volume to 75 without muting"
+  },
+  {
+    "prompt": "Repeat 'hi' 3 times"
+  },
+  {
+    "prompt": "Wait 2.5 seconds"
+  },
+  {
+    "prompt": "Move back 4 steps"
+  },
+  {
+    "prompt": "Move forward 12 steps"
+  },
+  {
+    "prompt": "Scale 1.5 by a factor of 4"
+  }
+]

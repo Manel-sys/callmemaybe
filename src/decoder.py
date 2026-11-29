@@ -1,9 +1,7 @@
 import json
 from typing import Any
-
 import numpy as np
 import numpy.typing as npt
-
 from .grammar import Grammar, State
 from .llm import Qwen3LLM
 from .validation_models import FunctionDefinition, ParamTypes
@@ -32,6 +30,8 @@ class Decoder:
          "fn_count_words", {"text": ""}),
         (r"Open the file C:\Users\ana\notes.txt",
          "fn_open_file", {"path": r"C:\Users\ana\notes.txt"}),
+        ("Enable dark mode",
+         "fn_set_dark_mode", {"enabled": True}),
     )
 
     def __init__(self, model: Qwen3LLM) -> None:
@@ -48,6 +48,9 @@ class Decoder:
             self._build_end_masks(Grammar.STRING_STATES,
                                   Grammar.STRING_ENDS,
                                   Grammar.STRING_END_STATES))
+        self.no_dot_mask: npt.NDArray[np.bool_] = (
+            self._build_no_dot_mask()
+        )
         self.model_calls: int = 0
 
     def _build_state_masks(self) -> dict[State, npt.NDArray[np.bool_]]:
@@ -93,6 +96,18 @@ class Decoder:
 
         return masks
 
+    def _build_no_dot_mask(self) -> npt.NDArray[np.bool_]:
+        mask: npt.NDArray[np.bool_] = np.zeros(
+            self.model.logits_size, dtype=bool)
+
+        for token_id, token_text in self.model.decoded_vocab.items():
+            if "." not in token_text:
+                mask[token_id] = True
+
+        mask &= self.model.allow_mask
+
+        return mask
+
     @staticmethod
     def format_call(name: str, parameters: dict[str, Any]) -> str:
         return json.dumps({"name": name, "parameters": parameters},
@@ -125,13 +140,24 @@ class Decoder:
 
     def _examples_for(self, func_def: FunctionDefinition
                       ) -> list[tuple[str, str, dict[str, Any]]]:
-        wanted: set[ParamTypes] = {
-            param.type for param in func_def.parameters.values()}
-        selected: list[tuple[str, str, dict[str, Any]]] = [
-            example for example in self.example_calls
-            if wanted & {self._value_type(v) for v in example[2].values()}
-        ]
-        return selected or list(self.example_calls[:self.NAME_EXAMPLES])
+        wanted: set[ParamTypes] = set()
+        for param in func_def.parameters.values():
+            if param.type == ParamTypes.INTEGER:
+                wanted.add(ParamTypes.NUMBER)
+            else:
+                wanted.add(param.type)
+
+        selected: list[tuple[str, str, dict[str, Any]]] = []
+        for example in self.example_calls:
+            example_types: set[ParamTypes | None] = set()
+            for value in example[2].values():
+                example_types.add(self._value_type(value))
+            if wanted & example_types:
+                selected.append(example)
+
+        if selected:
+            return selected
+        return list(self.example_calls[:self.NAME_EXAMPLES])
 
     @staticmethod
     def _chat(system: str, prompt: str, answer_start: str) -> str:
@@ -218,7 +244,7 @@ class Decoder:
                 and (committed is None or name in committed)]
             if not candidates:
                 raise DecoderError(
-                    f"No function name starts with {generated!r}.")
+                    f"No function name starts with '{generated}'.")
 
             complete: bool = generated in names
             if complete and len(candidates) == 1:
@@ -311,6 +337,48 @@ class Decoder:
         raise DecoderError(
             f"Number generation did not finish: '{generated}'.")
 
+    def gen_integer(self, sequence: list[int], terminator: str) -> int:
+        state: State = State.NUMBER_START
+        generated: str = ""
+
+        for step in range(self.MAX_NUMBER_TOKENS):
+            steps_left: int = self.MAX_NUMBER_TOKENS - step
+            end_mask: npt.NDArray[np.bool_] = (
+                self.number_end_masks[(state, terminator)] & self.no_dot_mask)
+
+            if steps_left <= 2 and end_mask.any():
+                mask: npt.NDArray[np.bool_] = end_mask
+            else:
+                mask = self.state_masks[state] | end_mask
+
+            allowed: set[int] = set(np.flatnonzero(mask).tolist())
+            token_id: int = self._pick(sequence, allowed)
+            token_text: str = self.model.decoded_vocab[token_id]
+
+            if "." in token_text:
+                kept: str = token_text[:token_text.index(".")]
+                generated += kept
+                sequence.extend(self.model.encode(kept + terminator))
+                return int(generated)
+
+            sequence.append(token_id)
+
+            if end_mask[token_id]:
+                generated += token_text[:-len(terminator)]
+                return int(generated)
+
+            next_state: State | None = Grammar.transition_token(state,
+                                                                token_text)
+            if next_state is None:
+                raise DecoderError(f"Invalid token '{token_text}' after "
+                                   f"integer '{generated}'.")
+
+            generated += token_text
+            state = next_state
+
+        raise DecoderError(
+            f"Integer generation did not finish: '{generated}'.")
+
     def gen_string(self, sequence: list[int], terminator: str) -> str:
         state: State = State.STRING_START
         generated: str = ""
@@ -348,3 +416,38 @@ class Decoder:
 
         raise DecoderError(
             f"String generation did not finish: '{generated}'.")
+
+    def gen_boolean(self, sequence: list[int], terminator: str) -> bool:
+        generated: str = ""
+
+        bool_ids: dict[bool, list[int]] = {
+            True: self.model.encode(" true"),
+            False: self.model.encode(" false"),
+            }
+
+        first_ids: dict[bool, int] = {
+            True: bool_ids[True][0],
+            False: bool_ids[False][0],
+            }
+
+        if first_ids[True] == first_ids[False]:
+            raise DecoderError("true and false start with the same token")
+
+        allowed: set[int] = set(first_ids.values())
+        token_id: int = self._pick(sequence, allowed)
+        sequence.append(token_id)
+        generated += self.model.decoded_vocab[token_id]
+
+        chosen: bool | None = None
+        for key, value in first_ids.items():
+            if chosen is None:
+                chosen = key if value == token_id else None
+
+        if chosen is not None:
+            sequence.extend(bool_ids[chosen][1:])
+            sequence.extend(self.model.encode(terminator))
+        else:
+            raise DecoderError(f"Boolean generation did not finish:"
+                               f" '{generated}'.")
+
+        return chosen

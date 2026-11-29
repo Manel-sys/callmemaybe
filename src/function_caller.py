@@ -1,10 +1,15 @@
 import json
 import sys
 import time
-
+from pathlib import Path
+from typing import Any
 from .decoder import Decoder, DecoderError
 from .validation_models import (FunctionDefinition, OutputEntry,
                                 ParamDefinition, ParamTypes, PromptDescript)
+
+
+class OutputError(Exception):
+    pass
 
 
 class FunctionCaller:
@@ -24,17 +29,21 @@ class FunctionCaller:
 
     @staticmethod
     def _key_text(key: str, param_def: ParamDefinition) -> str:
-        if param_def.type == ParamTypes.STRING:
+        if param_def.type in {ParamTypes.STRING, ParamTypes.BOOLEAN}:
             return f"{json.dumps(key)}:"
         return f"{json.dumps(key)}: "
 
     def _gen_value(self, sequence: list[int], param_def: ParamDefinition,
-                   terminator: str) -> float | str | bool:
+                   terminator: str) -> int | float | str | bool:
         """Generate one parameter value of the right type."""
         if param_def.type == ParamTypes.NUMBER:
             return self.decoder.gen_number(sequence, terminator)
         if param_def.type == ParamTypes.STRING:
             return self.decoder.gen_string(sequence, terminator)
+        if param_def.type == ParamTypes.BOOLEAN:
+            return self.decoder.gen_boolean(sequence, terminator)
+        if param_def.type == ParamTypes.INTEGER:
+            return self.decoder.gen_integer(sequence, terminator)
         raise DecoderError(
             f"Generating '{param_def.type.value}' values is not "
             "implemented yet.")
@@ -77,20 +86,19 @@ class FunctionCaller:
             start: float = time.perf_counter()
             calls_before: int = self.decoder.model_calls
 
-            name_sequence: list[int] = self.decoder.model.encode(
-                self.decoder.build_name_prompt(prompt, self.func_defs))
-            name: str = self.decoder.gen_func_name(name_sequence,
-                                                   self.func_names)
-            func_def: FunctionDefinition = self.funcs_by_name[name]
-
-            sequence: list[int] = self.decoder.model.encode(
-                self.decoder.build_value_prompt(prompt, func_def))
-
             try:
-                parameters: dict[str, float | str | bool] = (
+                name_sequence: list[int] = self.decoder.model.encode(
+                    self.decoder.build_name_prompt(prompt, self.func_defs))
+                name: str = self.decoder.gen_func_name(name_sequence,
+                                                       self.func_names)
+                func_def: FunctionDefinition = self.funcs_by_name[name]
+
+                sequence: list[int] = self.decoder.model.encode(
+                    self.decoder.build_value_prompt(prompt, func_def))
+                parameters: dict[str, int | float | str | bool] = (
                     self._gen_parameters(sequence, func_def))
             except DecoderError as e:
-                print(f"Skipped {prompt!r}: {e}", file=sys.stderr)
+                print(f"Skipped '{prompt}': {e}", file=sys.stderr)
                 continue
 
             results.append(OutputEntry(prompt=prompt, name=name,
@@ -102,6 +110,23 @@ class FunctionCaller:
                   f"{name} {parameters} <- {prompt}")
 
         total: float = time.perf_counter() - total_start
-        print(f"Total: {total:.2f}s for {len(self.prompts)} prompts")
+        print(f"Total: {total:.2f}s, {len(results)}/{len(self.prompts)} "
+              "prompts generated")
 
         return results
+
+    @staticmethod
+    def write_output_file(output_list: list[OutputEntry],
+                          output_path: str) -> None:
+        try:
+            path: Path = Path(output_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+
+            data: list[dict[str, Any]] = [output.model_dump()
+                                          for output in output_list]
+
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=4, ensure_ascii=False)
+        except OSError as e:
+            raise OutputError("Cannot write output file "
+                              f"{output_path}: {e}")
