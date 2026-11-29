@@ -1,3 +1,9 @@
+"""Command-line arguments and input files.
+
+The parser reads the optional file paths from the command line, then
+loads and validates the function definitions and the prompts.
+"""
+
 import sys
 import json
 from .validation_models import FunctionDefinition, PromptDescript
@@ -6,10 +12,25 @@ from typing import Any
 
 
 class ParserError(Exception):
+    """Raised when the arguments or an input file cannot be used."""
     pass
 
 
 class Parser:
+    """Read the command-line arguments and the input files.
+
+    Attributes:
+        default_func_defs: the default path of the function
+            definitions file.
+        default_func_call_tests: the default path of the prompts file.
+        default_func_calls: the default path of the output file.
+        valid_flags: the accepted command-line flags.
+        input_format: the usage text shown in argument errors.
+        func_defs_path: the function definitions file to read.
+        func_call_tests_path: the prompts file to read.
+        func_calls_path: the output file to write.
+    """
+
     default_func_defs: str = "data/input/functions_definition.json"
     default_func_call_tests: str = "data/input/function_calling_tests.json"
     default_func_calls: str = "data/output/function_calls.json"
@@ -21,12 +42,29 @@ class Parser:
                         f"\nOptional flags are {valid_flags}."
 
     def __init__(self) -> None:
+        """Set the default paths, then read the command-line arguments.
+
+        Raises:
+            ParserError: if the arguments are invalid (see
+                parse_input_args).
+        """
         self.func_defs_path: str = self.default_func_defs
         self.func_call_tests_path: str = self.default_func_call_tests
         self.func_calls_path: str = self.default_func_calls
         self.parse_input_args()
 
     def parse_input_args(self) -> None:
+        """Read the flags and their paths from sys.argv.
+
+        Each flag is optional, may appear in any order and must be
+        followed by a path. A path given with a flag replaces the
+        default path for that file.
+
+        Raises:
+            ParserError: if an argument is not a known flag, a flag is
+                given more than once, a flag has no path after it, or
+                the path after a flag is itself a flag.
+        """
         args: list[str] = sys.argv[1:]
         seen: set[str] = set()
 
@@ -72,6 +110,20 @@ class Parser:
 
     @staticmethod
     def load_json_list(path: str) -> list[Any]:
+        """Load a JSON file whose top-level value must be a list.
+
+        Args:
+            path: the path of the file to read.
+
+        Returns:
+            The list read from the file. Its items are not validated
+            here.
+
+        Raises:
+            ParserError: if the file cannot be opened or read, is not
+                valid UTF-8, does not contain valid JSON, or its
+                top-level value is not a list.
+        """
         try:
             with open(path, "r", encoding="utf-8") as f:
                 data = json.load(f)
@@ -92,6 +144,16 @@ class Parser:
 
     @staticmethod
     def format_validation_error(error: ValidationError) -> str:
+        """Turn a pydantic ValidationError into a one-line message.
+
+        Args:
+            error: the error raised by model_validate.
+
+        Returns:
+            Every problem as "location: message", joined with "; ".
+            The location is the path of the field, such as
+            "parameters.a.type".
+        """
         messages: list[str] = []
         for err in error.errors():
             location: str = ".".join(str(part) for part in err["loc"])
@@ -103,12 +165,43 @@ class Parser:
 
     @staticmethod
     def only_unsupported_types(error: ValidationError) -> bool:
+        """Tell whether every problem is an unsupported parameter type.
+
+        Pydantic reports a value outside an Enum with the error type
+        "enum". Only ParamDefinition.type is an Enum, so these errors
+        always come from a parameter type.
+
+        Args:
+            error: the error raised while validating a function
+                definition.
+
+        Returns:
+            True if every problem is an "enum" error on a field named
+            "type", False if there is any other problem.
+        """
         return all(
             err["type"] == "enum" and err["loc"][-1:] == ("type",)
             for err in error.errors()
         )
 
     def parse(self) -> tuple[list[FunctionDefinition], list[PromptDescript]]:
+        """Load and validate the function definitions and the prompts.
+
+        A function whose only problems are unsupported parameter types
+        is skipped with a warning, and so is an invalid prompt. Any
+        other problem in a function definition stops the program.
+
+        Returns:
+            The valid function definitions and the valid prompts, in
+            the order of their files.
+
+        Raises:
+            ParserError: if a file cannot be loaded (see
+                load_json_list), a function definition is invalid for a
+                reason other than an unsupported type, two functions
+                have the same name, or no valid function or no valid
+                prompt is left.
+        """
         func_definitions: list[FunctionDefinition] = []
         prompts: list[PromptDescript] = []
         func_names: set[str] = set()

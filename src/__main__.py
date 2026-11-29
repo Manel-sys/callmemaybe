@@ -1,3 +1,10 @@
+"""Entry point of the program, run with `python -m src`.
+
+It reads the command-line arguments and the input files, loads the
+model, generates a function call for every prompt and writes them to
+the output file.
+"""
+
 from .parser import Parser, ParserError
 from .llm import Qwen3LLM, LLMError
 from .validation_models import OutputEntry
@@ -7,6 +14,17 @@ import sys
 
 
 def main() -> None:
+    """Run the whole program, from the arguments to the output file.
+
+    Every error is caught and printed to stderr as one line, so the
+    program never ends with a traceback. Errors raised by the program
+    itself (ParserError, LLMError, DecoderError, OutputError) are shown
+    with their type and message; any other exception is reported as an
+    unexpected error.
+
+    Raises:
+        SystemExit: with status 1 if any error stops the program.
+    """
 
     try:
         parser: Parser = Parser()
