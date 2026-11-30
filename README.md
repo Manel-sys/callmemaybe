@@ -517,9 +517,7 @@ reviewer:
 - **Diagnosis:** the free-generation diagnostic and the token-by-token
   comparison that led to fix 1 and fix 2.
 - **Code, when I asked for it:** the sgoinfre setup of the Makefile,
-  parts of the parser, the shared end-mask builder, the
-  integer-ends-at-the-dot rule, merging two versions of the prompt
-  code, the test definition files, and the docstrings.
+  the test definition files, and the docstrings.
 - **This README,** drafted from the project's measurements and then
   reviewed.
 
